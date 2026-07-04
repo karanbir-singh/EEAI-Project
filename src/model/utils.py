@@ -82,6 +82,49 @@ def load_and_split_dataset(data_dir, alpha=0.05, val_split=0.2):
     
     return (X_train, y_train), (np.array(X_val_list), np.array(y_val_list))
 
+def load_and_split_dataset(data_dir, alpha=0.05, val_windows={19, 20, 21, 23}):
+    """
+    Finds all .npz files and splits them into training and validation sets
+    """
+    # Get all acquisition windows (file paths)
+    file_paths = glob.glob(os.path.join(data_dir, "*.npz"))
+    file_paths.sort() # Ensure consistent ordering for reproducibility
+    
+    # Get training and validation file paths
+    train_files = []
+    val_files = []
+
+    for file_path in file_paths:
+        # Split by '_' and get the last part: '000019.npz'
+        # Split by '.' and get the first part: '000019'
+        # Convert to integer: 19
+        file_num = int(file_path.split('_')[-1].split('.')[0])
+        
+        if file_num in val_windows:
+            val_files.append(file_path)
+        else:
+            train_files.append(file_path)
+    
+    # Build training dataset
+    X_train_list, y_train_list = [], []
+    for f in train_files:
+        raw_data = np.load(f)
+        X_train_list.append(get_decluttered_data(raw_data, alpha))
+        y_train_list.append(get_labels(raw_data))
+        
+    # Build validation dataset    
+    X_val_list, y_val_list = [], []
+    for f in val_files:
+        raw_data = np.load(f)
+        X_val_list.append(get_decluttered_data(raw_data, alpha))
+        y_val_list.append(get_labels(raw_data))
+        
+    # Concatenate all windows along the time (frame) dimension (build one dataset with all acquisition windows)
+    X_train = np.concatenate(X_train_list, axis=0)
+    y_train = np.concatenate(y_train_list, axis=0)
+    
+    return (X_train, y_train), (np.array(X_val_list), np.array(y_val_list))
+
 def custom_loss(y_true, y_pred):
     """
     Custom Loss for counting Coordinate Loss (accuracy on localization) 
