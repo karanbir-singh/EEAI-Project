@@ -1,4 +1,4 @@
-Comparing: true_val_out_0 vs IQ/my_val_out_0
+Comparing: true_val_out_0 vs amp/alpha_0.8/my_val_out_0
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_0.jsonl)
@@ -10,29 +10,29 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 7104 / 1298 / 396
-  Precision           : 0.8455
-  Recall              : 0.9472
-  F1 Score            : 0.8935
+  TP / FP / FN        : 12375 / 17147 / 17625
+  Precision           : 0.4192
+  Recall              : 0.4125
+  F1 Score            : 0.4158
 
 ──────────────────────────────────────────────────────────────
 LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
-  Matched pairs       : 7104
-  RMSE                : 0.4802 m
-  MAE                 : 0.4200 m
-  Median error        : 0.3815 m
-  P90 error           : 0.7672 m
+  Matched pairs       : 12375
+  RMSE                : 0.6728 m
+  MAE                 : 0.6280 m
+  Median error        : 0.6558 m
+  P90 error           : 0.9340 m
 
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 0.1203 persons / frame
-  Count accuracy      : 93.80%  (7035 / 7500 frames)
+  Count MAE           : 0.0637 persons / frame
+  Count accuracy      : 93.69%  (7027 / 7500 frames)
 ==============================================================
-JSON_RESULT: {"f1": 0.8935, "precision": 0.8455, "recall": 0.9472, "rmse": 0.4802}
+JSON_RESULT: {"f1": 0.4158, "precision": 0.4192, "recall": 0.4125, "rmse": 0.6728}
 
-Comparing: true_val_out_1 vs IQ/my_val_out_1
+Comparing: true_val_out_1 vs amp/alpha_0.8/my_val_out_1
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_1.jsonl)
@@ -44,29 +44,29 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 484 / 13096 / 7016
-  Precision           : 0.0356
-  Recall              : 0.0645
-  F1 Score            : 0.0459
+  TP / FP / FN        : 11802 / 16192 / 10698
+  Precision           : 0.4216
+  Recall              : 0.5245
+  F1 Score            : 0.4675
 
 ──────────────────────────────────────────────────────────────
 LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
-  Matched pairs       : 484
-  RMSE                : 0.6732 m
-  MAE                 : 0.6478 m
-  Median error        : 0.6731 m
-  P90 error           : 0.8647 m
+  Matched pairs       : 11802
+  RMSE                : 0.6639 m
+  MAE                 : 0.6187 m
+  Median error        : 0.6432 m
+  P90 error           : 0.9245 m
 
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 0.8107 persons / frame
-  Count accuracy      : 30.41%  (2281 / 7500 frames)
+  Count MAE           : 0.7389 persons / frame
+  Count accuracy      : 26.23%  (1967 / 7500 frames)
 ==============================================================
-JSON_RESULT: {"f1": 0.0459, "precision": 0.0356, "recall": 0.0645, "rmse": 0.6732}
+JSON_RESULT: {"f1": 0.4675, "precision": 0.4216, "recall": 0.5245, "rmse": 0.6639}
 
-Comparing: true_val_out_2 vs IQ/my_val_out_2
+Comparing: true_val_out_2 vs amp/alpha_0.8/my_val_out_2
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_2.jsonl)
@@ -78,25 +78,29 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 0 / 12961 / 0
-  Precision           : 0.0000
-  Recall              : 0.0000
-  F1 Score            : 0.0000
+  TP / FP / FN        : 7364 / 575 / 136
+  Precision           : 0.9276
+  Recall              : 0.9819
+  F1 Score            : 0.9539
 
 ──────────────────────────────────────────────────────────────
 LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
-  No matches found — cannot compute localisation error.
+  Matched pairs       : 7364
+  RMSE                : 0.3742 m
+  MAE                 : 0.3266 m
+  Median error        : 0.2982 m
+  P90 error           : 0.5750 m
 
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 1.7281 persons / frame
-  Count accuracy      : 0.00%  (0 / 7500 frames)
+  Count MAE           : 0.0689 persons / frame
+  Count accuracy      : 97.00%  (7275 / 7500 frames)
 ==============================================================
-JSON_RESULT: {"f1": 0.0, "precision": 0.0, "recall": 0.0, "rmse": null}
+JSON_RESULT: {"f1": 0.9539, "precision": 0.9276, "recall": 0.9819, "rmse": 0.3742}
 
-Comparing: true_val_out_3 vs IQ/my_val_out_3
+Comparing: true_val_out_3 vs amp/alpha_0.8/my_val_out_3
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_3.jsonl)
@@ -108,7 +112,7 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 0 / 13002 / 0
+  TP / FP / FN        : 0 / 1750 / 0
   Precision           : 0.0000
   Recall              : 0.0000
   F1 Score            : 0.0000
@@ -121,8 +125,8 @@ LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 1.7336 persons / frame
-  Count accuracy      : 0.00%  (0 / 7500 frames)
+  Count MAE           : 0.2333 persons / frame
+  Count accuracy      : 77.09%  (5782 / 7500 frames)
 ==============================================================
 JSON_RESULT: {"f1": 0.0, "precision": 0.0, "recall": 0.0, "rmse": null}
 
