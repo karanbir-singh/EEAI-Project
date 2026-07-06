@@ -125,7 +125,7 @@ def load_and_split_dataset(data_dir, alpha=0.05, val_windows={19, 20, 21, 23}):
     
     return (X_train, y_train), (np.array(X_val_list), np.array(y_val_list))
 
-def custom_loss(y_true, y_pred):
+def custom_loss(y_true, y_pred, coord_weight=1.0, conf_weight=1.0):
     """
     Custom Loss for counting Coordinate Loss (accuracy on localization) 
     and Confidence Loss (accuracy on people presence)
@@ -156,7 +156,7 @@ def custom_loss(y_true, y_pred):
     conf_loss = bce(mask, y_pred_conf)
     
     # Total Loss (we might weight them)
-    total_loss = coord_loss + conf_loss
+    total_loss = coord_weight*coord_loss + conf_weight*conf_loss
     
     return total_loss
 
