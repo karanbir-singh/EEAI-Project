@@ -8,7 +8,7 @@ import json
 # Global definitions
 BINS_OFFSET = 5
 BINS_LIMIT = 48
-PEOPLE_THRESHOLD = 0.5
+PEOPLE_THRESHOLD = 0.65 # 0.5 / 0.65 / 0.75
 
 def get_decluttered_data(raw_data, alpha=0.05):
     """
