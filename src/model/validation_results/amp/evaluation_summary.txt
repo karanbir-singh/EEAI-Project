@@ -1,4 +1,4 @@
-Comparing: true_val_out_0 vs amp_phase/alpha_0.01/my_val_out_0
+Comparing: true_val_out_0 vs amp/my_val_out_0
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_0.jsonl)
@@ -10,29 +10,29 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 9785 / 19864 / 20215
-  Precision           : 0.3300
-  Recall              : 0.3262
-  F1 Score            : 0.3281
+  TP / FP / FN        : 9846 / 19963 / 20154
+  Precision           : 0.3303
+  Recall              : 0.3282
+  F1 Score            : 0.3292
 
 ──────────────────────────────────────────────────────────────
 LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
-  Matched pairs       : 9785
-  RMSE                : 0.6914 m
-  MAE                 : 0.6479 m
-  Median error        : 0.6855 m
-  P90 error           : 0.9422 m
+  Matched pairs       : 9846
+  RMSE                : 0.6789 m
+  MAE                 : 0.6350 m
+  Median error        : 0.6613 m
+  P90 error           : 0.9395 m
 
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 0.0468 persons / frame
-  Count accuracy      : 95.36%  (7152 / 7500 frames)
+  Count MAE           : 0.0255 persons / frame
+  Count accuracy      : 97.47%  (7310 / 7500 frames)
 ==============================================================
-JSON_RESULT: {"f1": 0.3281, "precision": 0.33, "recall": 0.3262, "rmse": 0.6914}
+JSON_RESULT: {"f1": 0.3292, "precision": 0.3303, "recall": 0.3282, "rmse": 0.6789}
 
-Comparing: true_val_out_1 vs amp_phase/alpha_0.01/my_val_out_1
+Comparing: true_val_out_1 vs amp/my_val_out_1
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_1.jsonl)
@@ -44,29 +44,29 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 9865 / 18032 / 12635
-  Precision           : 0.3536
-  Recall              : 0.4384
-  F1 Score            : 0.3915
+  TP / FP / FN        : 9447 / 18684 / 13053
+  Precision           : 0.3358
+  Recall              : 0.4199
+  F1 Score            : 0.3732
 
 ──────────────────────────────────────────────────────────────
 LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
-  Matched pairs       : 9865
-  RMSE                : 0.6649 m
-  MAE                 : 0.6178 m
-  Median error        : 0.6435 m
-  P90 error           : 0.9308 m
+  Matched pairs       : 9447
+  RMSE                : 0.6650 m
+  MAE                 : 0.6172 m
+  Median error        : 0.6459 m
+  P90 error           : 0.9301 m
 
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 0.7479 persons / frame
-  Count accuracy      : 25.87%  (1940 / 7500 frames)
+  Count MAE           : 0.7516 persons / frame
+  Count accuracy      : 24.84%  (1863 / 7500 frames)
 ==============================================================
-JSON_RESULT: {"f1": 0.3915, "precision": 0.3536, "recall": 0.4384, "rmse": 0.6649}
+JSON_RESULT: {"f1": 0.3732, "precision": 0.3358, "recall": 0.4199, "rmse": 0.665}
 
-Comparing: true_val_out_2 vs amp_phase/alpha_0.01/my_val_out_2
+Comparing: true_val_out_2 vs amp/my_val_out_2
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_2.jsonl)
@@ -78,29 +78,29 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 7269 / 302 / 231
-  Precision           : 0.9601
-  Recall              : 0.9692
-  F1 Score            : 0.9646
+  TP / FP / FN        : 7168 / 879 / 332
+  Precision           : 0.8908
+  Recall              : 0.9557
+  F1 Score            : 0.9221
 
 ──────────────────────────────────────────────────────────────
 LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
-  Matched pairs       : 7269
-  RMSE                : 0.4417 m
-  MAE                 : 0.3895 m
-  Median error        : 0.3619 m
-  P90 error           : 0.6827 m
+  Matched pairs       : 7168
+  RMSE                : 0.4693 m
+  MAE                 : 0.4134 m
+  Median error        : 0.3803 m
+  P90 error           : 0.7356 m
 
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 0.0207 persons / frame
-  Count accuracy      : 98.77%  (7408 / 7500 frames)
+  Count MAE           : 0.0783 persons / frame
+  Count accuracy      : 96.95%  (7271 / 7500 frames)
 ==============================================================
-JSON_RESULT: {"f1": 0.9646, "precision": 0.9601, "recall": 0.9692, "rmse": 0.4417}
+JSON_RESULT: {"f1": 0.9221, "precision": 0.8908, "recall": 0.9557, "rmse": 0.4693}
 
-Comparing: true_val_out_3 vs amp_phase/alpha_0.01/my_val_out_3
+Comparing: true_val_out_3 vs amp/my_val_out_3
 Output validation PASSED.
 Loading files...
   Ground truth : 7500 frames   (true_val_out_3.jsonl)
@@ -112,7 +112,7 @@ Loading files...
 ==============================================================
   Matching threshold  : 1.0 m
   Frames evaluated    : 7500
-  TP / FP / FN        : 0 / 529 / 0
+  TP / FP / FN        : 0 / 620 / 0
   Precision           : 0.0000
   Recall              : 0.0000
   F1 Score            : 0.0000
@@ -125,8 +125,8 @@ LOCALISATION ERROR  (matched pairs only)
 ──────────────────────────────────────────────────────────────
 PERSON COUNT
 ──────────────────────────────────────────────────────────────
-  Count MAE           : 0.0705 persons / frame
-  Count accuracy      : 92.99%  (6974 / 7500 frames)
+  Count MAE           : 0.0827 persons / frame
+  Count accuracy      : 91.75%  (6881 / 7500 frames)
 ==============================================================
 JSON_RESULT: {"f1": 0.0, "precision": 0.0, "recall": 0.0, "rmse": null}
 
