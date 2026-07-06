@@ -125,7 +125,7 @@ def load_and_split_dataset(data_dir, alpha=0.05, val_windows={19, 20, 21, 23}):
     
     return (X_train, y_train), (np.array(X_val_list), np.array(y_val_list))
 
-def custom_loss(y_true, y_pred, coord_weight=1.0, conf_weight=1.0):
+def custom_loss(y_true, y_pred):
     """
     Custom Loss for counting Coordinate Loss (accuracy on localization) 
     and Confidence Loss (accuracy on people presence)
@@ -156,9 +156,45 @@ def custom_loss(y_true, y_pred, coord_weight=1.0, conf_weight=1.0):
     conf_loss = bce(mask, y_pred_conf)
     
     # Total Loss (we might weight them)
-    total_loss = coord_weight*coord_loss + conf_weight*conf_loss
+    total_loss = coord_loss + conf_loss
     
     return total_loss
+class WeightedCustomLoss(tf.keras.losses.Loss):
+    def __init__(self, coord_weight=1.0, conf_weight=1.0, name="custom_loss", **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.coord_weight = coord_weight
+        self.conf_weight = conf_weight
+        self.bce = tf.keras.losses.BinaryCrossentropy(from_logits=False)
+
+    def call(self, y_true, y_pred):
+        # Extract ground truth and predictions
+        y_true_coords = y_true[..., :2] 
+        mask = y_true[..., 2]            
+        y_pred_coords = y_pred[..., :2] 
+        y_pred_conf = y_pred[..., 2] 
+        
+        # Coordinate Loss (masked mean squared error)
+        squared_diff = tf.square(y_true_coords - y_pred_coords)
+        mse_per_person = tf.reduce_sum(squared_diff, axis=-1) # sum x and y errors to get a single error value per slot
+        
+        # Multiply the error by the mask (if mask is 0, the error becomes 0)
+        masked_mse = mse_per_person * mask 
+        
+        # Average the coordinate loss across the batch
+        coord_loss = tf.reduce_mean(masked_mse)
+        
+        # Confidence Loss (Binary Cross-Entropy)
+        conf_loss = self.bce(mask, y_pred_conf)
+        
+        return (self.coord_weight * coord_loss) + (self.conf_weight * conf_loss)
+
+    def get_config(self):
+        config = super().get_config()
+        config.update({
+            "coord_weight": self.coord_weight,
+            "conf_weight": self.conf_weight,
+        })
+        return config
 
 def build_model(input_shape):
     # Input layer
