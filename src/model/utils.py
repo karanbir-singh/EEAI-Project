@@ -8,7 +8,7 @@ import json
 # Global definitions
 BINS_OFFSET = 5
 BINS_LIMIT = 48
-PEOPLE_THRESHOLD = 0.65 # 0.5 / 0.65 / 0.75
+PEOPLE_THRESHOLD = 0.75 # 0.5 / 0.65 / 0.7 / 0.75
 
 def get_decluttered_data(raw_data, alpha=0.05):
     """
@@ -201,16 +201,20 @@ def build_model(input_shape):
     inputs = layers.Input(shape=input_shape)
 
     # Conv layer with 16@3x3 filters + MaxPooling 2x2
-    x = layers.Conv2D(16, kernel_size=(3, 3), padding='same', activation="relu")(inputs)
+    x = layers.Conv2D(32, kernel_size=(3, 3), padding='same', activation="relu")(inputs)
     x = layers.MaxPooling2D(pool_size=(2, 2))(x)
 
     # Conv layer with 32@3x3 filters + MaxPooling 2x2
     x = layers.Conv2D(32, kernel_size=(3, 3), padding='same', activation="relu")(x)
     x = layers.MaxPooling2D(pool_size=(2, 2))(x)
 
+    # Conv layer with 16@3x3 filters + MaxPooling 2x2
+    x = layers.Conv2D(64, kernel_size=(3, 3), padding='same', activation="relu")(x)
+    x = layers.MaxPooling2D(pool_size=(2, 2))(x)
+
     # Flat for classification layer
     x = layers.Flatten()(x)
-    
+
     # Dense layer of 128 neurons
     x = layers.Dense(128, activation='relu')(x)
 
@@ -227,6 +231,54 @@ def build_model(input_shape):
 
     model = models.Model(inputs=inputs, outputs=outputs)
     return model
+
+# def build_model(input_shape):
+#     # Input layer
+#     inputs = layers.Input(shape=input_shape)
+    
+#     # Standard Conv2D
+#     x = layers.Conv2D(64, kernel_size=(3, 3), padding='same')(inputs) # old 16 filters
+#     x = layers.BatchNormalization()(x)
+#     x = layers.ReLU()(x)
+    
+#     # Adjusted Pooling for 48 bins
+#     # Pooling by 2 reduces the 48 bins down to 24, perfectly preserving symmetry.
+#     x = layers.MaxPool2D(pool_size=(1, 2))(x)
+    
+#     # Depthwise Convolutions
+#     x = layers.DepthwiseConv2D(kernel_size=(3, 3), padding='same')(x)
+#     x = layers.BatchNormalization()(x)
+#     x = layers.ReLU()(x)
+#     x = layers.MaxPool2D(pool_size=(2, 2))(x)
+    
+#     x = layers.DepthwiseConv2D(kernel_size=(3, 3), padding='same')(x)
+#     x = layers.BatchNormalization()(x)
+#     x = layers.ReLU()(x)
+#     x = layers.MaxPool2D(pool_size=(2, 2))(x)
+    
+#     x = layers.DepthwiseConv2D(kernel_size=(3, 3), padding='same')(x)
+#     x = layers.BatchNormalization()(x)
+#     x = layers.ReLU()(x)
+#     x = layers.MaxPool2D(pool_size=(2, 2))(x)
+    
+#    # Flatten and Dense layers for coordinate/confidence prediction
+#     x = layers.Flatten()(x)
+#     x = layers.Dense(128)(x)
+#     x = layers.ReLU()(x)
+    
+#     # Predict the (x, y) coordinates for 4 people: 4 * 2 = 8 nodes (linear activation)
+#     coords_output = layers.Dense(8, activation='linear')(x)
+#     coords_output = layers.Reshape((4, 2))(coords_output)
+
+#     # Predict the confidence for 4 people: 4 nodes (Sigmoid activation forces 0.0 to 1.0)
+#     conf_output = layers.Dense(4, activation='sigmoid')(x)
+#     conf_output = layers.Reshape((4, 1))(conf_output)
+    
+#     # Concatenate them back together to form the (_, 4, 3) shape
+#     outputs = layers.Concatenate(axis=-1)([coords_output, conf_output]) 
+    
+#     model = tf.keras.Model(inputs, outputs)
+#     return model
 
 def filter_and_clip_loc(prediction):
     # Filter localization by removing not present people
