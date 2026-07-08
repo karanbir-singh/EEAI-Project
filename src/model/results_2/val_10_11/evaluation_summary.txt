@@ -1,0 +1,68 @@
+Comparing: true_val_out_0 vs val_10_11/my_val_out_0
+Output validation PASSED.
+Loading files...
+  Ground truth : 7500 frames   (true_val_out_split_10_to_12_set_0.jsonl)
+  Predictions  : 7500 frames   (my_val_out_split_10_to_12_set_0.jsonl)
+  Common frames                  : 7500
+
+==============================================================
+  DETECTION SCORE — F1
+==============================================================
+  Matching threshold  : 1.0 m
+  Frames evaluated    : 7500
+  TP / FP / FN        : 14279 / 10709 / 15721
+  Precision           : 0.5714
+  Recall              : 0.4760
+  F1 Score            : 0.5193
+
+──────────────────────────────────────────────────────────────
+LOCALISATION ERROR  (matched pairs only)
+──────────────────────────────────────────────────────────────
+  Matched pairs       : 14279
+  RMSE                : 0.6546 m
+  MAE                 : 0.6074 m
+  Median error        : 0.6289 m
+  P90 error           : 0.9230 m
+
+──────────────────────────────────────────────────────────────
+PERSON COUNT
+──────────────────────────────────────────────────────────────
+  Count MAE           : 0.6683 persons / frame
+  Count accuracy      : 33.88%  (2541 / 7500 frames)
+==============================================================
+JSON_RESULT: {"f1": 0.5193, "precision": 0.5714, "recall": 0.476, "rmse": 0.6546}
+
+Comparing: true_val_out_1 vs val_10_11/my_val_out_1
+Output validation PASSED.
+Loading files...
+  Ground truth : 7500 frames   (true_val_out_split_10_to_12_set_1.jsonl)
+  Predictions  : 7500 frames   (my_val_out_split_10_to_12_set_1.jsonl)
+  Common frames                  : 7500
+
+==============================================================
+  DETECTION SCORE — F1
+==============================================================
+  Matching threshold  : 1.0 m
+  Frames evaluated    : 7500
+  TP / FP / FN        : 14963 / 9732 / 15037
+  Precision           : 0.6059
+  Recall              : 0.4988
+  F1 Score            : 0.5471
+
+──────────────────────────────────────────────────────────────
+LOCALISATION ERROR  (matched pairs only)
+──────────────────────────────────────────────────────────────
+  Matched pairs       : 14963
+  RMSE                : 0.6421 m
+  MAE                 : 0.5929 m
+  Median error        : 0.6072 m
+  P90 error           : 0.9196 m
+
+──────────────────────────────────────────────────────────────
+PERSON COUNT
+──────────────────────────────────────────────────────────────
+  Count MAE           : 0.7073 persons / frame
+  Count accuracy      : 30.12%  (2259 / 7500 frames)
+==============================================================
+JSON_RESULT: {"f1": 0.5471, "precision": 0.6059, "recall": 0.4988, "rmse": 0.6421}
+
