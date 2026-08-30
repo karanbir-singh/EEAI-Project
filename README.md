@@ -143,7 +143,6 @@ F1        = 2 × Precision × Recall / (Precision + Recall)
 ---
 
 ## Testing Locally
-
 Before submitting, run the full pipeline on the provided example.
 
 **Step 1 - Run inference**
