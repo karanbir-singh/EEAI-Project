@@ -1,304 +1,334 @@
-#!/usr/bin/env python3
-"""Run the selected UWB localization model on one acquisition session."""
+# Inference script for multi-person UWB radar localization.
+#
+# Input:  .npy file of shape (T, 6, 3, 120, 2)
+#         T frames × 6 radars × 3 antennas × 120 range bins × [I, Q]
+# Output: .jsonl file, one record per frame: {"frame": t, "localizations": [[x, y], ...]}
+#
+# Usage:
+#   python submission/code.py --input-path <input.npy> --output-path <output.jsonl>
 
 import argparse
 import json
-from itertools import combinations, permutations
+import sys
 from pathlib import Path
+from itertools import combinations, permutations
 
 import numpy as np
 import tensorflow as tf
 
-
+# Radar configuration
 BINS_OFFSET = 5
 BINS_LIMIT = 48
-NUM_RADARS = 6
-NUM_ANTENNAS = 3
-NUM_SLOTS = 4
+
+# EMA Decluttering alpha
 DECLUTTER_ALPHA = 0.05
-RAW_FRAME_SHAPE = (NUM_RADARS, NUM_ANTENNAS, 120, 2)
-MODEL_FRAME_SHAPE = (NUM_RADARS * NUM_ANTENNAS, BINS_LIMIT - BINS_OFFSET, 3)
 
-# computed from training windows only
-MEAN_AMP = 2.5073981285095215
-STD_AMP = 1.1455795764923096
+# Normalization statistics used by the trained model.
+MEAN_AMP = 2.5036213397979736
+STD_AMP = 1.151618480682373
 
-# convert normalized sigmoid coordinates back to metres
+# Room size
 ROOM_X_MAX = 4.79
 ROOM_Y_MAX = 7.19
+
+# Post processing configuration
 CONFIDENCE_THRESHOLD = 0.75
-
-# selected temporal post-processing policy
-TRACK_DETECTION_THRESHOLD = 0.3
-TRACK_MATCH_DISTANCE = 1.0
-POSITION_ALPHA = 0.4
-CONFIDENCE_ALPHA = 0.3
-MAX_MISSES = 5
-
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Estimate up to four 2D person positions from UWB CIR data"
-    )
-    parser.add_argument(
-        "--input-path",
-        required=True,
-        type=Path,
-        help="Input .npy file with shape (T, 6, 3, 120, 2)",
-    )
-    parser.add_argument(
-        "--output-path",
-        required=True,
-        type=Path,
-        help="Destination .jsonl file",
-    )
-    return parser.parse_args()
+SMOOTH_DETECTION_THRESHOLD = 0.3
+SMOOTH_NEW_TRACK_THRESHOLD = 0.3
+SMOOTH_MATCH_DISTANCE = 1.0
+SMOOTH_POSITION_ALPHA = 0.4
+SMOOTH_CONFIDENCE_ALPHA = 0.3
+SMOOTH_MAX_MISSES = 5
 
 
-def preprocess_session(radar_cir_iq: np.ndarray) -> np.ndarray:
-    """Mirror the selected notebook preprocessing for one complete session."""
-    radar_cir_iq = np.asarray(radar_cir_iq)
-    if (
-        radar_cir_iq.ndim != 5
-        or tuple(radar_cir_iq.shape[1:]) != RAW_FRAME_SHAPE
-    ):
-        raise ValueError(
-            f"Expected input shape (T, 6, 3, 120, 2), got {radar_cir_iq.shape}"
-        )
-    if not np.issubdtype(radar_cir_iq.dtype, np.number):
-        raise TypeError(f"Expected numeric CIR data, got dtype {radar_cir_iq.dtype}")
-    if len(radar_cir_iq) == 0:
-        return np.empty((0, *MODEL_FRAME_SHAPE), dtype=np.float32)
+class Preprocessor:
+    """Raw CIR preprocessing with persistent EMA declutter state"""
 
-    sliced = radar_cir_iq[..., BINS_OFFSET:BINS_LIMIT, :]  # discard direct coupling and distant bins
-    complex_cir = (
-        sliced[..., 0].astype(np.float32, copy=False)
-        + 1j * sliced[..., 1].astype(np.float32, copy=False)
-    ).astype(np.complex64, copy=False)
+    def __init__(self):
+        self.background = None
 
-    background = complex_cir[0].copy()  # make the first decluttered frame exactly zero
-    decluttered = np.empty_like(complex_cir, dtype=np.complex64)
-    for frame in range(len(complex_cir)):
-        background = (
-            DECLUTTER_ALPHA * complex_cir[frame]
-            + (1.0 - DECLUTTER_ALPHA) * background
-        ).astype(np.complex64, copy=False)
-        decluttered[frame] = complex_cir[frame] - background
+    def process_frame(self, raw_frame):
+        """Convert one raw frame of shape (6,3,120,2) to model input shape (18,43,3)"""
 
-    decluttered = decluttered.reshape(
-        len(decluttered), *MODEL_FRAME_SHAPE[:2]
-    )
-    amplitude = np.abs(decluttered)
-    normalized_amplitude = (  # reduce amplitude skew before standardization
-        np.log1p(amplitude) - MEAN_AMP
-    ) / STD_AMP
-    phase = np.angle(decluttered)
-    encoded = np.stack(
-        (normalized_amplitude, np.sin(phase), np.cos(phase)), axis=-1
-    )
-    return encoded.astype(np.float32, copy=False)
+        # Keep the room limited range bins and reconstruct complex I + jQ
+        sliced = raw_frame[:, :, BINS_OFFSET:BINS_LIMIT, :].astype(np.float32)
+        complex_frame = (sliced[..., 0] + 1j * sliced[..., 1]).astype(np.complex64)
 
+        # Adaptive EMA decluttering. The first frame initializes the background,
+        # reproducing the training preprocessing exactly (first output is zero)
+        if self.background is None:
+            self.background = complex_frame.copy()
 
-def _per_tensor_quantization(tensor_detail: dict) -> tuple[float, int]:
-    """Return the scale and zero point required by the selected model."""
-    parameters = tensor_detail["quantization_parameters"]
-    scales = parameters["scales"]
-    zero_points = parameters["zero_points"]
-    if len(scales) != 1 or len(zero_points) != 1 or float(scales[0]) <= 0:
-        raise ValueError(
-            "The selected model requires positive per-tensor quantization; "
-            f"got scales={scales}, zero_points={zero_points}"
-        )
-    return float(scales[0]), int(zero_points[0])
+        self.background = (DECLUTTER_ALPHA * complex_frame + (1.0 - DECLUTTER_ALPHA) * self.background)
+        decluttered = complex_frame - self.background
 
+        # Flatten 6 radars x 3 antennas into 18.
+        decluttered = decluttered.reshape(18, BINS_LIMIT - BINS_OFFSET)
 
-def _quantize(values: np.ndarray, tensor_detail: dict) -> np.ndarray:
-    """Map float values to the tensor's bounded integer representation."""
-    scale, zero_point = _per_tensor_quantization(tensor_detail)
-    quantized = np.rint(values / scale + zero_point)
-    limits = np.iinfo(tensor_detail["dtype"])
-    return np.clip(quantized, limits.min, limits.max).astype(
-        tensor_detail["dtype"]
-    )
+        # Amp and phase encoding: normalized log-amplitude, sin and cos of phase.
+        amplitude = np.abs(decluttered)
+        norm_amp = (np.log1p(amplitude) - MEAN_AMP) / STD_AMP
+        phase = np.angle(decluttered)
 
+        encoded = np.stack(
+            (norm_amp, np.sin(phase), np.cos(phase)),
+            axis=-1,
+        ).astype(np.float32, copy=False)
 
-def _dequantize(values: np.ndarray, tensor_detail: dict) -> np.ndarray:
-    """Recover float values from one quantized output tensor."""
-    scale, zero_point = _per_tensor_quantization(tensor_detail)
-    return (values.astype(np.float32) - zero_point) * scale
+        return encoded
 
+class Localizer:
+    """Load submission/model.tflite and run one fixed batch INT8 inference"""
 
-def predict_int8(model_path: Path, inputs: np.ndarray) -> np.ndarray:
-    """Run one conditional INT8 decision per frame and decode coordinates."""
-    if len(inputs) == 0:
-        return np.empty((0, NUM_SLOTS, 3), dtype=np.float32)
+    def __init__(self, model_path):
+        self.interpreter = tf.lite.Interpreter(model_path=str(model_path))
+        self.interpreter.allocate_tensors()
 
-    interpreter = tf.lite.Interpreter(model_path=str(model_path))
-    interpreter.allocate_tensors()
-    input_details = interpreter.get_input_details()
-    output_details = interpreter.get_output_details()
-    if len(input_details) != 1 or len(output_details) != 1:
-        raise ValueError(
-            "Expected a model with exactly one input and one output, got "
-            f"{len(input_details)} and {len(output_details)}"
-        )
-    input_detail = input_details[0]
-    output_detail = output_details[0]
+        input_details = self.interpreter.get_input_details()
+        output_details = self.interpreter.get_output_details()
+        self.input_detail = input_details[0]
+        self.output_detail = output_details[0]
 
-    expected_input_shape = (1, *MODEL_FRAME_SHAPE)  # IF gate is scalar per invocation
-    if tuple(input_detail["shape"]) != expected_input_shape:
-        raise ValueError(
-            f"Expected model input {expected_input_shape}, "
-            f"got {tuple(input_detail['shape'])}"
-        )
-    if tuple(output_detail["shape"]) != (1, NUM_SLOTS, 3):
-        raise ValueError(
-            f"Expected model output (1, {NUM_SLOTS}, 3), "
-            f"got {tuple(output_detail['shape'])}"
-        )
-    if input_detail["dtype"] != np.int8 or output_detail["dtype"] != np.int8:
-        raise TypeError(
-            "The selected deployment model must use INT8 input and output"
-        )
+    @staticmethod
+    def quantize(values, detail):
+        """Quantization of values"""
+        
+        # Quantization params
+        params = detail["quantization_parameters"]
+        scale = float(np.asarray(params["scales"])[0])
+        zero_point = float(np.asarray(params["zero_points"])[0])
+        
+        # Quantized values
+        quantized = np.rint(values / scale + zero_point)
+        limits = np.iinfo(detail["dtype"])
+        return np.clip(quantized, limits.min, limits.max).astype(detail["dtype"])
 
-    outputs = np.empty((len(inputs), NUM_SLOTS, 3), dtype=np.float32)
-    for frame_index, frame in enumerate(inputs):
-        interpreter.set_tensor(
-            input_detail["index"], _quantize(frame[np.newaxis], input_detail)
-        )
-        interpreter.invoke()
-        quantized_output = interpreter.get_tensor(output_detail["index"])
-        outputs[frame_index] = _dequantize(
-            quantized_output, output_detail
-        )[0]
+    @staticmethod
+    def dequantize(values, detail):
+        """Dequantization of values"""
+        
+        # Quantization params
+        params = detail["quantization_parameters"]
+        scale = float(np.asarray(params["scales"])[0])
+        zero_point = np.asarray(params["zero_points"])[0]
+        
+        # Dequantized values
+        return (values.astype(np.float32) - int(zero_point)) * scale
 
-    outputs[..., 0] *= ROOM_X_MAX
-    outputs[..., 1] *= ROOM_Y_MAX
-    return outputs
+    def predict(self, encoded_frame):
+        """Return four decoded [x, y, confidence] slots for one frame"""
+        
+        # Quantize input
+        q_input = self.quantize(encoded_frame[None, ...], self.input_detail)
+        self.interpreter.set_tensor(self.input_detail["index"], q_input)
+
+        # Model execution
+        self.interpreter.invoke()
+
+        # Dequantize output
+        q_output = self.interpreter.get_tensor(self.output_detail["index"])
+        prediction = self.dequantize(q_output, self.output_detail)[0]
+
+        # The network predicts normalized room fractions: convert to metres
+        prediction[:, 0] *= ROOM_X_MAX
+        prediction[:, 1] *= ROOM_Y_MAX
+        return prediction
 
 
-def _gated_assignment(cost: np.ndarray, max_distance: float) -> list[tuple[int, int]]:
-    """Maximize valid matches, then minimize distance for at most four tracks."""
-    track_count, detection_count = cost.shape
-    for match_count in range(min(track_count, detection_count), 0, -1):
-        best_pairs = None
-        best_cost = np.inf
-        for track_ids in combinations(range(track_count), match_count):
-            for detection_ids in permutations(range(detection_count), match_count):
-                distances = [
-                    cost[track_id, detection_id]
-                    for track_id, detection_id in zip(track_ids, detection_ids)
-                ]
-                if all(  # reject associations that would create implausible jumps
-                    np.isfinite(distance) and distance <= max_distance
-                    for distance in distances
-                ):
-                    total = float(sum(distances))
-                    if total < best_cost:
-                        best_cost = total
-                        best_pairs = list(zip(track_ids, detection_ids))
-        if best_pairs is not None:
-            return best_pairs
-    return []
+class Postprocessor:
+    """Post processing"""
 
+    def __init__(self):
+        self.tracks = []
 
-def smooth_predictions(raw_predictions: np.ndarray) -> np.ndarray:
-    """Track and smooth detections within this input session only."""
-    tracks: list[dict] = []
-    output = np.zeros_like(raw_predictions, dtype=np.float32)
+    @staticmethod
+    def gated_assignment(cost, max_distance):
+        """
+        Maximize valid matches first, then minimize total match distance
+        
+        This is necessary because the model output is an unordered set and 
+        we should assign the correct detection to the correct person
+        """
+        n_tracks, n_detections = cost.shape
 
-    for frame_index, frame_predictions in enumerate(raw_predictions):
-        detections = [  # low-confidence observations may update an existing track
-            (slot[:2], float(slot[2]))
-            for slot in frame_predictions
-            if slot[2] >= TRACK_DETECTION_THRESHOLD
+        for match_count in range(min(n_tracks, n_detections), 0, -1):
+            best_pairs = None
+            best_cost = np.inf
+
+            for track_ids in combinations(range(n_tracks), match_count):
+                for detection_ids in permutations(range(n_detections), match_count):
+                    distances = [
+                        cost[r, c] for r, c in zip(track_ids, detection_ids)
+                    ]
+                    if all(
+                        np.isfinite(distance) and distance <= max_distance
+                        for distance in distances
+                    ):
+                        total = float(sum(distances))
+                        if total < best_cost:
+                            best_cost = total
+                            best_pairs = list(zip(track_ids, detection_ids))
+
+            if best_pairs is not None:
+                return best_pairs
+
+        return []
+
+    def update(self, raw_prediction):
+        """Update temporal tracks and return one smoothed (4,3) prediction"""
+        
+        # Keep detections, even if with small confidence
+        detections = [
+            (raw_prediction[i, :2], float(raw_prediction[i, 2]))
+            for i in range(raw_prediction.shape[0])
+            if raw_prediction[i, 2] >= SMOOTH_DETECTION_THRESHOLD
         ]
 
-        matched_tracks: set[int] = set()
-        matched_detections: set[int] = set()
-        if tracks and detections:
-            track_positions = np.array([track["position"] for track in tracks])
-            detection_positions = np.array([item[0] for item in detections])
-            cost = np.linalg.norm(  # all track-to-detection distances in metres
+        matched_tracks = set()
+        matched_detections = set()
+
+        # Smoothing process
+        if self.tracks and detections:
+            track_positions = np.asarray(
+                [track["pos"] for track in self.tracks], dtype=np.float32
+            )
+            detection_positions = np.asarray(
+                [detection[0] for detection in detections], dtype=np.float32
+            )
+            cost = np.linalg.norm(
                 track_positions[:, None, :] - detection_positions[None, :, :],
                 axis=-1,
             )
-            for track_index, detection_index in _gated_assignment(
-                cost, TRACK_MATCH_DISTANCE
+
+            for track_id, detection_id in self.gated_assignment(
+                cost, SMOOTH_MATCH_DISTANCE
             ):
-                position, confidence = detections[detection_index]
-                track = tracks[track_index]
-                track["position"] = (  # suppress frame-level localization jitter
-                    POSITION_ALPHA * position
-                    + (1.0 - POSITION_ALPHA) * track["position"]
+                det_xy, det_conf = detections[detection_id]
+                track = self.tracks[track_id]
+                track["pos"] = (
+                    SMOOTH_POSITION_ALPHA * det_xy
+                    + (1.0 - SMOOTH_POSITION_ALPHA) * track["pos"]
                 )
-                track["confidence"] = (  # bridge short confidence dropouts
-                    CONFIDENCE_ALPHA * confidence
-                    + (1.0 - CONFIDENCE_ALPHA) * track["confidence"]
+                track["conf"] = (
+                    SMOOTH_CONFIDENCE_ALPHA * det_conf
+                    + (1.0 - SMOOTH_CONFIDENCE_ALPHA) * track["conf"]
                 )
                 track["misses"] = 0
-                matched_tracks.add(track_index)
-                matched_detections.add(detection_index)
+                matched_tracks.add(track_id)
+                matched_detections.add(detection_id)
 
-        for track_index, track in enumerate(tracks):
-            if track_index not in matched_tracks:
+        # Let existing tracks survive short missed, low confidence periods
+        for track_id, track in enumerate(self.tracks):
+            if track_id not in matched_tracks:
                 track["misses"] += 1
-                track["confidence"] *= 1.0 - CONFIDENCE_ALPHA
+                track["conf"] *= (1.0 - SMOOTH_CONFIDENCE_ALPHA)
 
-        tracks = [  # discard tracks only after the allowed dropout interval
-            track for track in tracks if track["misses"] <= MAX_MISSES
+        self.tracks = [
+            track for track in self.tracks
+            if track["misses"] <= SMOOTH_MAX_MISSES
         ]
-        for detection_index, (position, confidence) in enumerate(detections):
-            if detection_index not in matched_detections:
-                tracks.append(
-                    {
-                        "position": position.copy(),
-                        "confidence": confidence,
-                        "misses": 0,
-                    }
+
+        # Strong unmatched detections start new tracks
+        for detection_id, (det_xy, det_conf) in enumerate(detections):
+            if (
+                detection_id not in matched_detections
+                and det_conf >= SMOOTH_NEW_TRACK_THRESHOLD
+            ):
+                self.tracks.append(
+                    {"pos": det_xy.copy(), "conf": det_conf, "misses": 0}
                 )
 
-        tracks.sort(key=lambda track: track["confidence"], reverse=True)
-        tracks = tracks[:NUM_SLOTS]
-        for slot_index, track in enumerate(tracks):
-            output[frame_index, slot_index, :2] = track["position"]
-            output[frame_index, slot_index, 2] = track["confidence"]
+        self.tracks.sort(key=lambda track: track["conf"], reverse=True)
+        self.tracks = self.tracks[:4]
 
-    return output
+        smoothed = np.zeros((4, 3), dtype=np.float32)
+        for i, track in enumerate(self.tracks):
+            smoothed[i, :2] = track["pos"]
+            smoothed[i, 2] = track["conf"]
+
+        return smoothed
 
 
-def write_jsonl(output_path: Path, predictions: np.ndarray) -> None:
-    """Write one bounded localization record for every input frame."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w", encoding="utf-8") as output_file:
-        for frame_index, frame_predictions in enumerate(predictions):
-            selected = frame_predictions[  # confidence is removed from graded output
-                frame_predictions[:, 2] > CONFIDENCE_THRESHOLD, :2
-            ].copy()
-            if len(selected):
-                selected[:, 0] = np.clip(selected[:, 0], 0.0, ROOM_X_MAX)
-                selected[:, 1] = np.clip(selected[:, 1], 0.0, ROOM_Y_MAX)
-            record = {
-                "frame": frame_index,
-                "localizations": selected.astype(np.float64).tolist(),
-            }
-            output_file.write(json.dumps(record, separators=(",", ":")) + "\n")
+def prediction_to_localizations(prediction):
+    """Convert one smoothed (4,3) prediction to valid [x,y] locations"""
+    selected = prediction[prediction[:, 2] > CONFIDENCE_THRESHOLD, :2].copy()
+
+    if selected.size == 0:
+        return []
+
+    selected[:, 0] = np.clip(selected[:, 0], 0.0, ROOM_X_MAX)
+    selected[:, 1] = np.clip(selected[:, 1], 0.0, ROOM_Y_MAX)
+    return [
+        [round(float(x), 6), round(float(y), 6)]
+        for x, y in selected
+    ]
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        description="Inference script for multi-person UWB radar localization"
+    )
+    p.add_argument(
+        "--input-path", required=True,
+        help="Path to input .npy file of shape (T, 6, 3, 120, 2)"
+    )
+    p.add_argument(
+        "--output-path", required=True,
+        help="Path to write output .jsonl file"
+    )
+    return p.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    if not args.input_path.is_file():
-        raise FileNotFoundError(f"Input file not found: {args.input_path}")
 
-    model_path = Path(__file__).resolve().with_name("model.tflite")  # independent of the current working directory
-    if not model_path.is_file():
-        raise FileNotFoundError(f"Model file not found: {model_path}")
+    # Input path
+    input_path = Path(args.input_path)
+    if not input_path.exists():
+        print(f"[ERROR] Input file not found: {input_path}", file=sys.stderr)
+        sys.exit(1)
 
-    raw_session = np.load(args.input_path, allow_pickle=False)  # assignment input contains a numeric array only
-    model_inputs = preprocess_session(raw_session)
-    raw_predictions = predict_int8(model_path, model_inputs)
-    smoothed_predictions = smooth_predictions(raw_predictions)
-    write_jsonl(args.output_path, smoothed_predictions)
+    # Load data
+    raw = np.load(input_path)
+    T = raw.shape[0]
+
+    # Check data format
+    if raw.ndim != 5 or tuple(raw.shape[1:]) != (6, 3, 120, 2):
+        print(
+            f"[ERROR] Expected input shape (T, 6, 3, 120, 2), got {raw.shape}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # Prepare preprocessing, model and postprocessing
+    model_path = Path(__file__).resolve().parent / "model.tflite"
+    try:
+        preprocessor = Preprocessor()
+        localizer = Localizer(model_path)
+        postprocessor = Postprocessor()
+    except Exception as exc:
+        print(f"[ERROR] Failed to initialize inference: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    # Output path
+    output_path = Path(args.output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(output_path, "w") as out_f:
+        for t in range(T):
+            # Frame preprocessing
+            encoded_frame = preprocessor.process_frame(raw[t])
+            
+            # Prediction
+            raw_prediction = localizer.predict(encoded_frame)
+            
+            # Prediction postprocessing
+            smoothed_prediction = postprocessor.update(raw_prediction)
+            localizations = prediction_to_localizations(smoothed_prediction)
+
+            # Output
+            record = {"frame": t, "localizations": localizations}
+            out_f.write(json.dumps(record) + "\n")
 
 
 if __name__ == "__main__":
