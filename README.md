@@ -1,4 +1,4 @@
-# Template — Embedded and Edge Artificial Intelligence
+# Embedded and Edge Artificial Intelligence
 
 **Project Assignment · Politecnico di Milano**  
 Department of Electronics, Information and Bioengineering
